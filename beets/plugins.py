@@ -12,6 +12,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, overload
 
+import confuse
 import mediafile
 from typing_extensions import Never, ParamSpec, Unpack
 
@@ -474,10 +475,10 @@ def get_plugin_names() -> list[str]:
     based on configuration settings, inclusion filters, and exclusion rules.
     Automatically includes the musicbrainz plugin when enabled in configuration.
     """
-    paths = [
-        str(Path(p).expanduser().absolute())
-        for p in beets.config["pluginpath"].as_str_seq(split=False)
-    ]
+    paths = beets.config["pluginpath"].get(confuse.OneOf[str|list[str]](
+        [confuse.Filename(), confuse.Sequence(confuse.Filename())]
+    ))
+    if isinstance(paths, str): paths = [paths]
     log.debug("plugin paths: {}", paths)
 
     # Extend the `beetsplug` package to include the plugin paths.

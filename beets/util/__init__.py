@@ -902,7 +902,7 @@ def get_max_filename_length() -> int:
     limit = MAX_FILENAME_LENGTH
     if hasattr(os, "statvfs"):
         try:
-            res = os.statvfs(beets.config["directory"].as_str())
+            res = os.statvfs(beets.config["directory"].as_filename())
         except OSError:
             return limit
         return min(res[9], limit)
