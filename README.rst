@@ -1,3 +1,213 @@
+beets: ENGG*4450 Group 11 (Fall 2026)
+=====================================
+
+This repository is Group 11's copy of `beets <https://github.com/beetbox/beets>`_
+2.14.1, the command-line music library manager, extended for ENGG*4450 Large
+Scale Software Architecture Engineering. The ``main`` branch contains the final
+integrated version with all of our changes.
+
+- **GitHub repository:** https://github.com/uoguelph-engg4450/F26-Group11-beets
+- **Jira project:** https://engg4450f26team11.atlassian.net/jira/software/projects/KAN/summary
+
+What we changed
+---------------
+
++-------------------+--------+--------------------------------------------------+
+| Work item         | Sprint | Change                                           |
++===================+========+==================================================+
+| Bug #7113         | 2      | ``replaygain``: ``threads: 0`` in the            |
+|                   |        | configuration no longer crashes                  |
+|                   |        | ``beet replaygain``; it disables parallelism,    |
+|                   |        | like ``--threads 0``.                            |
++-------------------+--------+--------------------------------------------------+
+| Bug #6963         | 2      | ``replaygain``: tracks and albums whose files    |
+|                   |        | are missing from disk are skipped with a warning |
+|                   |        | suggesting ``beet update``, instead of failing   |
+|                   |        | and hanging.                                     |
++-------------------+--------+--------------------------------------------------+
+| Feature #1594     | 4      | Relative paths in a configuration file passed    |
+|                   |        | with ``-c``/``--config`` are resolved from the   |
+|                   |        | folder containing that file. ``beet -v`` shows   |
+|                   |        | the folder each configuration source resolves    |
+|                   |        | relative paths from.                             |
++-------------------+--------+--------------------------------------------------+
+
+Sprints 1 and 3 produced the architecture analysis and the requirements and
+design for feature #1594; their reports are submitted separately.
+
+Main files changed for feature #1594:
+
+- ``beets/ui/__init__.py``: the ``-c`` file is loaded with
+  ``set_file(..., base_for_paths=True)``.
+- ``beets/__init__.py``: ``IncludeLazyConfig.relative_path_base()`` and the
+  updated ``log_sources()`` for ``beet -v`` output.
+- ``docs/reference/config.rst``, ``docs/reference/cli.rst`` and
+  ``docs/changelog.rst``: documentation and migration note.
+- Tests: ``test/ui/test_ui.py`` (``ConfigTest``),
+  ``test/ui/test_cli_config_relative_paths.py`` and
+  ``test/test_include_lazy_config.py``.
+
+Requirements
+------------
+
+- Python **3.10 to 3.14**. Python 3.15 is not supported yet.
+- Git.
+- Optional, only for trying the ``replaygain`` fixes: a ReplayGain backend such
+  as `ffmpeg <https://ffmpeg.org/download.html>`_ on your ``PATH``.
+
+Setup
+-----
+
+Clone the repository and create a virtual environment inside it.
+
+Windows (PowerShell):
+
+::
+
+    git clone https://github.com/uoguelph-engg4450/F26-Group11-beets.git
+    cd F26-Group11-beets
+    python -m venv .venv
+    .venv\Scripts\activate
+    python -m pip install --upgrade pip
+    pip install -e . --group test
+
+If PowerShell says running scripts is disabled, run
+``Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`` once and activate
+again.
+
+macOS / Linux:
+
+::
+
+    git clone https://github.com/uoguelph-engg4450/F26-Group11-beets.git
+    cd F26-Group11-beets
+    python3 -m venv .venv
+    source .venv/bin/activate
+    python -m pip install --upgrade pip
+    pip install -e . --group test
+
+``-e`` installs beets from this folder, so code changes take effect without
+reinstalling. ``--group test`` installs the test dependencies and needs pip 25.1
+or newer, which is why pip is upgraded first.
+
+Check the installation:
+
+::
+
+    beet version
+
+Running beets
+-------------
+
+Activate the virtual environment in each new terminal before using ``beet``.
+Basic commands:
+
+::
+
+    beet import -A <folder or file>   # add music without online tagging
+    beet ls                           # list the library
+    beet -v ls                        # same, with debug output
+
+Trying feature #1594 (portable configuration)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Windows (PowerShell), from the repository folder:
+
+::
+
+    mkdir C:\temp\vinyl\Music
+    Set-Content C:\temp\vinyl\config.yaml "library: vinyl.db`ndirectory: Music"
+    beet -v -c C:\temp\vinyl\config.yaml ls 2>&1 | Select-String "library database|relative paths"
+    beet -c C:\temp\vinyl\config.yaml import -A test\rsrc\full.mp3
+    mkdir C:\temp\moved
+    Move-Item C:\temp\vinyl C:\temp\moved\vinyl
+    beet -c C:\temp\moved\vinyl\config.yaml ls
+
+The database and music folder are created in ``C:\temp\vinyl``, next to the
+configuration file. After the whole folder is moved, the imported track is still
+listed.
+
+macOS / Linux:
+
+::
+
+    mkdir -p ~/temp/vinyl/Music
+    printf 'library: vinyl.db\ndirectory: Music\n' > ~/temp/vinyl/config.yaml
+    beet -v -c ~/temp/vinyl/config.yaml ls 2>&1 | grep -E "library database|relative paths"
+    beet -c ~/temp/vinyl/config.yaml import -A test/rsrc/full.mp3
+    mkdir -p ~/temp/moved
+    mv ~/temp/vinyl ~/temp/moved/vinyl
+    beet -c ~/temp/moved/vinyl/config.yaml ls
+
+Trying the replaygain fixes (#7113, #6963)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Requires ffmpeg. Using the collection from the previous example:
+
+::
+
+    Add-Content C:\temp\moved\vinyl\config.yaml "plugins: replaygain`nreplaygain:`n  backend: ffmpeg`n  threads: 0"
+    beet -c C:\temp\moved\vinyl\config.yaml replaygain
+
+``threads: 0`` now runs without crashing (#7113). To check #6963, delete the
+imported file from ``C:\temp\moved\vinyl\Music`` and run ``beet replaygain``
+again: beets prints a warning suggesting ``beet update`` and continues instead
+of failing.
+
+Running the tests
+-----------------
+
+With the virtual environment active, from the repository folder:
+
+Tests for feature #1594:
+
+::
+
+    pytest test/ui/test_ui.py test/ui/test_cli_config_relative_paths.py test/test_include_lazy_config.py
+
+White-box coverage of ``IncludeLazyConfig`` (the ``beets/__init__.py`` row
+should show 100% statements and branches):
+
+::
+
+    pytest test/test_include_lazy_config.py --cov=beets --cov-branch --cov-report=term-missing
+
+ReplayGain plugin tests (tests needing a backend that is not installed are
+skipped):
+
+::
+
+    pytest test/plugins/test_replaygain.py
+
+Full test suite (several minutes):
+
+::
+
+    pytest
+
+Lint and formatting checks:
+
+::
+
+    pip install ruff
+    ruff check beets test
+    ruff format --check beets test
+
+Continuous integration (``.github/workflows/ci.yaml``) runs the full suite on
+Ubuntu and Windows with Python 3.10 to 3.14 for every pull request.
+
+Team
+----
+
+Hadi Ammar, Noah Peart, Ahmad Alwan, Omar Alomari, Mustafa Abdelmegid, Matthew
+Yu, Jamie Lanot, Aiden Waterman.
+
+An LLM was used to help analyse the code and assisted in issues that arose during 
+implementation, tests and documentation. All changes were reviewed, run and
+tested by the team.
+
+----
+
 .. image:: https://img.shields.io/pypi/v/beets.svg
     :target: https://pypi.python.org/pypi/beets
 
