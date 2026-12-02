@@ -1246,6 +1246,8 @@ fact, just shorthand for the explicit queries ``singleton:true`` and
 ``comp:true``. In contrast, ``default`` is special and has no query equivalent:
 the ``default`` format is only used if no queries match.
 
+.. _config-location:
+
 Configuration Location
 ----------------------
 
@@ -1272,6 +1274,35 @@ YAML file containing options that will then be merged with your existing options
 your configuration mostly the same but modify a few options as a batch. For
 example, you might have different strategies for importing files, each with a
 different set of importer options.
+
+Relative paths in a ``--config`` file (for example ``library``, ``directory``
+or ``statefile``) are resolved from the directory that contains that file, not
+from your main configuration directory or the current working directory. This
+lets you keep a configuration file next to the library and music it describes
+and move the whole folder without editing any paths:
+
+.. code-block:: yaml
+
+    # ~/collections/vinyl/config.yaml
+    library: vinyl.db   # -> ~/collections/vinyl/vinyl.db
+    directory: Music    # -> ~/collections/vinyl/Music
+
+Absolute paths and paths starting with ``~`` are used as written. Settings the
+``--config`` file does not set keep resolving from the main configuration
+directory, as do your main ``config.yaml`` and any ``include`` files. Paths
+given directly on the command line (for example ``--library``) are still
+resolved from the current working directory. Run beets with ``-v`` to see each
+configuration source and the directory its relative paths are resolved from.
+
+.. note::
+
+    In earlier versions of beets, relative paths in a ``--config`` file were
+    resolved from the main configuration directory. If you relied on that, for
+    example to share one ``library.db`` between several ``--config`` files,
+    change those entries to absolute paths (such as
+    ``~/.config/beets/library.db``) before upgrading, or beets will use a new,
+    empty database next to the ``--config`` file. Beets does not move or copy
+    any files for you.
 
 Default Location
 ~~~~~~~~~~~~~~~~

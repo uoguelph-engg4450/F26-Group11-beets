@@ -9,9 +9,16 @@ below!
 Unreleased
 ----------
 
-..
-    New features
-    ~~~~~~~~~~~~
+New features
+~~~~~~~~~~~~
+
+- Relative paths in a configuration file passed with ``-c``/``--config`` are
+  now resolved from the directory containing that file instead of the main
+  configuration directory, so a configuration can live next to its library and
+  music and be moved with them. ``beet -v`` now shows the directory each
+  configuration source resolves relative paths from. If you relied on the old
+  behaviour, switch those entries to absolute paths; see
+  :ref:`config-location`. :bug:`1594`
 
 Bug fixes
 ~~~~~~~~~
