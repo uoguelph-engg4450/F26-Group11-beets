@@ -986,7 +986,9 @@ def _bootstrap_config(options: optparse.Values) -> confuse.ConfigError | None:
         #  --config overlay.
         config.read()
         if overlay_path := getattr(options, "config", None):
-            config.set_file(overlay_path)
+            # Relative paths in a -c file are resolved from the directory
+            # that contains that file (#1594)
+            config.set_file(overlay_path, base_for_paths=True)
     except confuse.ConfigError as e:
         deferred_error = e
         # Ensure defaults are loaded even when user config is broken,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from sys import stderr
 from typing import TYPE_CHECKING, Any
 
@@ -37,15 +38,33 @@ class IncludeLazyConfig(confuse.LazyConfig):
         except confuse.ConfigReadError as err:
             stderr.write(f"configuration `import` failed: {err.reason}")
 
+    def relative_path_base(self, source: confuse.ConfigSource) -> str | None:
+        """Return the directory that relative paths from `source` resolve
+        from by default, or None if `source` was not read from a file."""
+        filename = getattr(source, "filename", None)
+        if not filename:
+            return None
+        if getattr(source, "base_for_paths", False):
+            return os.path.dirname(os.path.abspath(filename))
+        return self.config_dir()
+
     def log_sources(self, log: Logger) -> None:
         """Log all configuration sources in priority order."""
 
         log.debug("configuration sources (highest → lowest priority):")
         # skip first source as it is always the root source/empty
         for source in self.sources[1:]:
-            log.debug(
-                "{} {}", type(source).__name__, getattr(source, "filename", "")
-            )
+            name = type(source).__name__
+            base = self.relative_path_base(source)
+            if base is None:
+                log.debug("{} {}", name, getattr(source, "filename", "") or "")
+            else:
+                log.debug(
+                    "{} {} (relative paths from {}; templates may override)",
+                    name,
+                    source.filename,
+                    base,
+                )
 
 
 config = IncludeLazyConfig("beets", __name__)

@@ -481,7 +481,8 @@ import ...``.
   configuration works as an overlay: rather than replacing your normal
   configuration options entirely, the two are merged. Any individual options set
   in this config file will override the corresponding settings in your base
-  configuration.
+  configuration. Relative paths in this file are resolved from the directory
+  that contains it; see :ref:`config-location`.
 - ``-p plugins``: specify a comma-separated list of plugins to enable. If
   specified, the plugin list in your configuration is ignored. The long form of
   this argument also allows specifying no plugins, effectively disabling all
