@@ -1275,11 +1275,11 @@ your configuration mostly the same but modify a few options as a batch. For
 example, you might have different strategies for importing files, each with a
 different set of importer options.
 
-Relative paths in a ``--config`` file (for example ``library``, ``directory``
-or ``statefile``) are resolved from the directory that contains that file, not
-from your main configuration directory or the current working directory. This
-lets you keep a configuration file next to the library and music it describes
-and move the whole folder without editing any paths:
+Relative paths in a ``--config`` file (for example ``library``, ``directory`` or
+``statefile``) are resolved from the directory that contains that file, not from
+your main configuration directory or the current working directory. This lets
+you keep a configuration file next to the library and music it describes and
+move the whole folder without editing any paths:
 
 .. code-block:: yaml
 
