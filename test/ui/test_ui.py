@@ -1,16 +1,17 @@
 """Tests for the command-line interface."""
 
+import json
 import os
 import platform
-import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import confuse
 import pytest
 from confuse import ConfigError
 
-from beets import config, plugins, ui
+from beets import IncludeLazyConfig, config, plugins, ui
 from beets.exceptions import UserError
 from beets.test import _common
 from beets.test.helper import BeetsTestCase, IOMixin, PluginTestCase
@@ -207,23 +208,172 @@ class ConfigTest(IOMixin, TestPluginTestCase):
     #                      '--config', cli_overwrite_config_path, 'test')
     #        assert config['anoption'].get() == 'cli overwrite'
 
-    # FIXME: fails on windows
-    @unittest.skipIf(sys.platform == "win32", "win32")
-    def test_cli_config_paths_resolve_relative_to_user_dir(self):
+    # Relative paths in a --config file resolve from that file's directory
+    # (#1594). These two tests previously expected the user config directory
+    # and BEETSDIR respectively.
+    def test_cli_config_paths_resolve_relative_to_cli_config_dir(self):
         self.cli_config_path.write_text("library: beets.db\nstatefile: state")
 
         self.run_command("--config", str(self.cli_config_path), "test")
-        assert config["library"].as_path() == self.user_config_dir / "beets.db"
-        assert config["statefile"].as_path() == self.user_config_dir / "state"
+        assert config["library"].as_path() == self.temp_path / "beets.db"
+        assert config["statefile"].as_path() == self.temp_path / "state"
 
-    def test_cli_config_paths_resolve_relative_to_beetsdir(self):
+    def test_cli_config_paths_ignore_beetsdir(self):
         os.environ["BEETSDIR"] = str(self.beetsdir)
 
         self.cli_config_path.write_text("library: beets.db\nstatefile: state")
 
         self.run_command("--config", str(self.cli_config_path), "test")
-        assert config["library"].as_path() == self.beetsdir / "beets.db"
+        assert config["library"].as_path() == self.temp_path / "beets.db"
+        assert config["statefile"].as_path() == self.temp_path / "state"
+
+    def _write_collection_config(self, text, folder="collection"):
+        """Write a --config file inside its own folder and return its path."""
+        path = self.temp_path / folder / "config.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def test_cli_config_directory_resolves_relative_to_cli_config_dir(self):
+        cli_config = self._write_collection_config("directory: Music")
+
+        self.run_command("--config", str(cli_config), "test")
+        assert config["directory"].as_path() == cli_config.parent / "Music"
+
+    def test_cli_config_import_log_resolves_relative_to_cli_config_dir(self):
+        cli_config = self._write_collection_config("import:\n  log: import.log")
+
+        self.run_command("--config", str(cli_config), "test")
+        log_path = config["import"]["log"].as_filename()
+        assert Path(log_path) == cli_config.parent / "import.log"
+
+    def test_cli_config_paths_independent_of_working_dir(self):
+        cli_config = self._write_collection_config("library: beets.db")
+        first_cwd = self.temp_path / "first_cwd"
+        second_cwd = self.temp_path / "second_cwd"
+        first_cwd.mkdir()
+        second_cwd.mkdir()
+
+        os.chdir(first_cwd)
+        self.run_command("--config", str(cli_config), "test")
+        from_first = config["library"].as_path()
+        # Paths are resolved when read, so reading again from another
+        # directory shows whether the working directory affects the result.
+        # (Running the command twice would leave the first library open,
+        # which stops Windows from deleting the temp folder.)
+        os.chdir(second_cwd)
+        from_second = config["library"].as_path()
+
+        assert from_first == from_second == cli_config.parent / "beets.db"
+
+    def test_cli_config_parent_dir_components_normalized(self):
+        cli_config = self._write_collection_config(
+            "library: ../shared/./beets.db"
+        )
+
+        self.run_command("--config", str(cli_config), "test")
+        library = config["library"].as_path()
+        assert library == self.temp_path / "shared" / "beets.db"
+        assert ".." not in library.parts
+
+    def test_cli_config_absolute_path_unchanged(self):
+        target = self.temp_path / "elsewhere" / "beets.db"
+        # json.dumps gives a quoted YAML string that is safe for Windows paths
+        cli_config = self._write_collection_config(
+            f"library: {json.dumps(str(target))}"
+        )
+
+        self.run_command("--config", str(cli_config), "test")
+        assert config["library"].as_path() == target
+
+    def test_cli_config_home_path_expanded(self):
+        # os.path.expanduser reads USERPROFILE on Windows and HOME elsewhere
+        os.environ["USERPROFILE"] = str(self.temp_path)
+        cli_config = self._write_collection_config("library: ~/music/beets.db")
+
+        self.run_command("--config", str(cli_config), "test")
+        assert (
+            config["library"].as_path() == self.temp_path / "music" / "beets.db"
+        )
+
+    def test_cli_config_does_not_rebase_main_config_values(self):
+        os.environ["BEETSDIR"] = str(self.beetsdir)
+        self.env_config_path.write_text("statefile: state")
+        cli_config = self._write_collection_config("library: beets.db")
+
+        self.run_command("--config", str(cli_config), "test")
+        assert config["library"].as_path() == cli_config.parent / "beets.db"
         assert config["statefile"].as_path() == self.beetsdir / "state"
+
+    def test_cli_config_value_overrides_main_config_value(self):
+        os.environ["BEETSDIR"] = str(self.beetsdir)
+        self.env_config_path.write_text("library: main.db")
+        cli_config = self._write_collection_config("library: cli.db")
+
+        self.run_command("--config", str(cli_config), "test")
+        assert config["library"].as_path() == cli_config.parent / "cli.db"
+
+    def test_command_line_options_override_cli_config_paths(self):
+        cli_config = self._write_collection_config(
+            "library: from_file.db\ndirectory: FileMusic"
+        )
+        cwd = self.temp_path / "cwd"
+        cwd.mkdir()
+        config.read()
+        os.chdir(cwd)
+
+        self.run_command(
+            "--config",
+            str(cli_config),
+            "-l",
+            "cli.db",
+            "-d",
+            "CliMusic",
+            "test",
+        )
+        assert config["library"].as_path() == Path.cwd() / "cli.db"
+        assert config["directory"].as_path() == Path.cwd() / "CliMusic"
+
+    def test_cli_config_in_app_dir_template_keeps_app_dir(self):
+        # Plugins read token files with Filename(in_app_dir=True); that
+        # explicit template policy takes priority over the -c file's base.
+        os.environ["BEETSDIR"] = str(self.beetsdir)
+        cli_config = self._write_collection_config(
+            "spotify:\n  tokenfile: spotify_token.json"
+        )
+
+        self.run_command("--config", str(cli_config), "test")
+        tokenfile = config["spotify"]["tokenfile"].get(
+            confuse.Filename(in_app_dir=True)
+        )
+        assert Path(tokenfile) == self.beetsdir / "spotify_token.json"
+
+    def test_cli_config_invalid_yaml_raises_config_error(self):
+        cli_config = self._write_collection_config("library: [unclosed")
+
+        with pytest.raises(ConfigError):
+            self.run_command("--config", str(cli_config), "test")
+
+    def test_cli_config_source_logged_with_its_path_base(self):
+        os.environ["BEETSDIR"] = str(self.beetsdir)
+        self.env_config_path.write_text("anoption: value")
+        cli_config = self._write_collection_config("library: beets.db")
+        self.run_command("--config", str(cli_config), "test")
+
+        messages = []
+
+        class Recorder:
+            def debug(self, msg, *args):
+                messages.append(msg.format(*args))
+
+        # conftest replaces config.log_sources with a no-op, so call the
+        # class method directly.
+        IncludeLazyConfig.log_sources(config, Recorder())
+        cli_line = next(m for m in messages if str(cli_config) in m)
+        env_line = next(m for m in messages if str(self.env_config_path) in m)
+        assert f"relative paths from {cli_config.parent}" in cli_line
+        assert "templates may override" in cli_line
+        assert f"relative paths from {self.beetsdir}" in env_line
 
     def test_command_line_option_relative_to_working_dir(self):
         config.read()

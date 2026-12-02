@@ -12,13 +12,13 @@ Unreleased
 New features
 ~~~~~~~~~~~~
 
-- Relative paths in a configuration file passed with ``-c``/``--config`` are
-  now resolved from the directory containing that file instead of the main
+- Relative paths in a configuration file passed with ``-c``/``--config`` are now
+  resolved from the directory containing that file instead of the main
   configuration directory, so a configuration can live next to its library and
   music and be moved with them. ``beet -v`` now shows the directory each
   configuration source resolves relative paths from. If you relied on the old
-  behaviour, switch those entries to absolute paths; see
-  :ref:`config-location`. :bug:`1594`
+  behaviour, switch those entries to absolute paths; see :ref:`config-location`.
+  :bug:`1594`
 
 Bug fixes
 ~~~~~~~~~
@@ -26,11 +26,11 @@ Bug fixes
 - Add ``alternatives.item_updated`` to the typed event list so
   :doc:`plugins/hook` can listen to it. :bug:`7036`
 - :doc:`plugins/replaygain`: Setting ``threads: 0`` in the configuration no
-    longer crashes ``beet replaygain``; it now disables parallelism like
-    ``--threads 0``. :bug:`7113`
+      longer crashes ``beet replaygain``; it now disables parallelism like
+      ``--threads 0``. :bug:`7113`
 - :doc:`plugins/replaygain`: Skip tracks and albums whose files are missing
-    from disk, with a warning suggesting ``beet update``, instead of failing and
-    hanging. :bug:`6963`
+      from disk, with a warning suggesting ``beet update``, instead of failing
+      and hanging. :bug:`6963`
 
 ..
     For plugin developers
