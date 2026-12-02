@@ -209,21 +209,18 @@ class ConfigTest(IOMixin, TestPluginTestCase):
 
     # FIXME: fails on windows
     @unittest.skipIf(sys.platform == "win32", "win32")
-    def test_cli_config_paths_resolve_relative_to_user_dir(self):
+    def test_cli_config_paths_resolve_relative_to_parent_dir(self):
         self.cli_config_path.write_text("library: beets.db\nstatefile: state")
 
         self.run_command("--config", str(self.cli_config_path), "test")
-        assert config["library"].as_path() == self.user_config_dir / "beets.db"
-        assert config["statefile"].as_path() == self.user_config_dir / "state"
-
-    def test_cli_config_paths_resolve_relative_to_beetsdir(self):
-        os.environ["BEETSDIR"] = str(self.beetsdir)
-
-        self.cli_config_path.write_text("library: beets.db\nstatefile: state")
-
-        self.run_command("--config", str(self.cli_config_path), "test")
-        assert config["library"].as_path() == self.beetsdir / "beets.db"
-        assert config["statefile"].as_path() == self.beetsdir / "state"
+        assert (
+            config["library"].as_path()
+            == self.cli_config_path.parent / "beets.db"
+        )
+        assert (
+            config["statefile"].as_path()
+            == self.cli_config_path.parent / "state"
+        )
 
     def test_command_line_option_relative_to_working_dir(self):
         config.read()
